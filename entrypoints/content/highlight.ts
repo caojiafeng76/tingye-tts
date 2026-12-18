@@ -1,5 +1,5 @@
-/** 高亮名，样式由 background 用 insertCSS 注入：::highlight(my-tts-sentence) */
-const NAME = 'my-tts-sentence';
+/** 高亮名，样式由 background 用 insertCSS 注入：::highlight(tingye-tts-sentence) */
+const NAME = 'tingye-tts-sentence';
 /** 用户手动滚动后这段时间内不自动跟随 */
 const USER_SCROLL_GRACE = 2500;
 

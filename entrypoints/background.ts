@@ -70,7 +70,7 @@ async function activate(tab: Browser.tabs.Tab | undefined, mode: ReadMode): Prom
     await toTab(tabId, { type: 'activate', mode });
   } catch (e) {
     // chrome://、应用商店等页面无法注入
-    console.warn('[my-tts] 无法在此页面朗读', e);
+    console.warn('[tingye-tts] 无法在此页面朗读', e);
     await browser.action.setBadgeBackgroundColor({ tabId, color: '#9ca3af' });
     await browser.action.setBadgeText({ tabId, text: '✕' });
     setTimeout(() => browser.action.setBadgeText({ tabId, text: '' }).catch(() => {}), 2000);
@@ -167,7 +167,7 @@ export default defineBackground(() => {
     browser.contextMenus.create({ id: 'read-selection', title: '朗读选中文字', contexts: ['selection'] });
     browser.contextMenus.create({ id: 'read-page', title: '大声朗读此页', contexts: ['page'] });
     if (reason === 'update') {
-      saving = migrateSettings().catch(() => console.warn('[my-tts] 旧版设置迁移失败'));
+      saving = migrateSettings().catch(() => console.warn('[tingye-tts] 旧版设置迁移失败'));
       return Promise.all([saving, migrateProgress()]);
     }
   });

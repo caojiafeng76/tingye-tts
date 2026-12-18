@@ -1,7 +1,7 @@
 import { Readability } from '@mozilla/readability';
 import { collectTextPieces, segmentPieces, type Sentence } from './segment.ts';
 
-export const TOOLBAR_TAG = 'my-tts-toolbar';
+export const TOOLBAR_TAG = 'tingye-tts-toolbar';
 
 const SKIP_SELECTOR = [
   'script', 'style', 'noscript', 'template', 'textarea', 'input', 'select', 'button', 'svg', 'math',

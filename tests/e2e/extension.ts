@@ -107,11 +107,11 @@ class ReaderPage {
       const [result] = await chrome.scripting.executeScript({
         target: { tabId },
         func: () => {
-          const host = document.querySelector<HTMLElement>('my-tts-toolbar');
+          const host = document.querySelector<HTMLElement>('tingye-tts-toolbar');
           const root = host && chrome.dom.openOrClosedShadowRoot(host);
           if (!root) return null;
           return {
-            highlighted: CSS.highlights.get('my-tts-sentence')?.values().next().value?.toString(),
+            highlighted: CSS.highlights.get('tingye-tts-sentence')?.values().next().value?.toString(),
             play: root.querySelector('button.play')?.getAttribute('aria-label'),
             message: root.querySelector('.msg')?.textContent,
             progress: root.querySelector('.progress')?.textContent,

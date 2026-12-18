@@ -86,7 +86,7 @@ async function requestAudio(
     headers,
     signal,
     body: JSON.stringify({
-      user: { uid: 'my-tts' },
+      user: { uid: 'tingye-tts' },
       req_params: {
         text,
         speaker: opts.speaker,

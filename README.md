@@ -83,4 +83,4 @@ pnpm check
 
 ## Chrome 网上应用店
 
-商店文案、权限说明、测试步骤和素材见 [store/LISTING.md](store/LISTING.md)。发布新版本时更新 `package.json` 中的版本号，运行 `pnpm check` 和 `pnpm zip`，将 `.output/my-tts-<版本>-chrome.zip` 上传到开发者后台。使用 `pnpm exec playwright test -c tests/store/playwright.config.ts` 可基于刚构建的扩展和本机模拟语音生成商店截图及宣传图。修改数据处理方式时，需同步更新本地与线上隐私政策及商店声明。
+商店文案、权限说明、测试步骤和素材见 [store/LISTING.md](store/LISTING.md)。发布新版本时更新 `package.json` 中的版本号，运行 `pnpm check` 和 `pnpm zip`，将 `.output/tingye-tts-<版本>-chrome.zip` 上传到开发者后台。使用 `pnpm exec playwright test -c tests/store/playwright.config.ts` 可基于刚构建的扩展和本机模拟语音生成商店截图及宣传图。修改数据处理方式时，需同步更新本地与线上隐私政策及商店声明。

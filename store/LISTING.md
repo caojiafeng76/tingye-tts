@@ -5,7 +5,7 @@
 | 字段 | 填写内容 |
 | --- | --- |
 | 开发者后台 | [Chrome 网上应用店](https://chrome.google.com/webstore/devconsole) |
-| 上传包 | [my-tts-0.1.1-chrome.zip](../.output/my-tts-0.1.1-chrome.zip) |
+| 上传包 | [tingye-tts-0.1.1-chrome.zip](../.output/tingye-tts-0.1.1-chrome.zip) |
 | 语言 | 简体中文 |
 | 分类 | 无障碍功能（Accessibility） |
 | 分发 | 公开，所有支持的地区 |
