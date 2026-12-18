@@ -2,7 +2,9 @@
 
 独立开发的 Chrome 扩展，支持朗读网页正文或选区、逐句高亮和续读。语音由火山引擎「豆包语音合成」提供，默认音色为「甜美桃子 2.0」。需要 Chrome 116 或更高版本。
 
-[从 Chrome 网上应用店安装「听页 · 网页朗读」](https://chromewebstore.google.com/detail/%E5%90%AC%E9%A1%B5-%C2%B7-%E7%BD%91%E9%A1%B5%E6%9C%97%E8%AF%BB/ckngfadonchhkildkhgilhgobfikglfk?hl=zh-CN)
+[从 Chrome 网上应用店安装「听页 · 网页朗读」](https://chromewebstore.google.com/detail/%E5%90%AC%E9%A1%B5-%C2%B7-%E7%BD%91%E9%A1%B5%E6%9C%97%E8%AF%BB/ckngfadonchhkildkhgilhgobfikglfk?hl=zh-CN) · [在 B 站观看 30 秒演示](https://www.bilibili.com/video/BV1AGUazNEkj/)
+
+[![听页 · 让网页读给你听，点击观看 B 站演示](store/images/tingye-tts-cover.png)](https://www.bilibili.com/video/BV1AGUazNEkj/)
 
 ## 使用
 
