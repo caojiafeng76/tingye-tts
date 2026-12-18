@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>听页 · 网页朗读设置</title>
+    <meta name="manifest.open_in_tab" content="true" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main inert>
+      <header>
+        <img src="/icon/128.png" alt="" width="68" height="68" />
+        <div>
+          <h1>听页 <span>网页朗读</span></h1>
+          <p class="lead">在文章页点击扩展图标开始朗读。只想听一段时，选中文字后右键朗读。</p>
+        </div>
+      </header>
+
+      <section class="account">
+        <div class="section-row">
+          <h2>云端朗读</h2>
+          <a href="https://console.volcengine.com/speech/new/setting/apikeys" target="_blank" rel="noreferrer">获取 API Key ↗</a>
+        </div>
+        <p class="hint">
+          听页是独立开发的第三方扩展。请使用自己的火山引擎豆包语音凭证，合成和试听可能产生费用。
+        </p>
+        <div class="notice">
+          <p>开始朗读或试听后，听页会将正文、选区或试听文字连同凭证和音色参数，通过 HTTPS 直接发送给火山引擎（openspeech.bytedance.com）合成语音。</p>
+          <p>播放时最多提前合成后两句。停止后无法撤回已发送的内容，请勿朗读敏感信息。凭证在本机加密保存。</p>
+          <label class="remember"><input type="checkbox" id="cloudAllowed" /> 我同意按上述方式发送数据以合成语音</label>
+          <a href="https://gist.github.com/caojiafeng76/b2870bd9a8126a0e5bc372f90f633dc9" target="_blank" rel="noreferrer">查看隐私政策 ↗</a>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="鉴权方式">
+          <label><input type="radio" name="authMode" value="apiKey" /> API Key（新版控制台）</label>
+          <label><input type="radio" name="authMode" value="appToken" /> AppID + Access Token（旧版控制台）</label>
+        </div>
+        <div class="field" data-auth="apiKey">
+          <label for="apiKey">API Key</label>
+          <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴火山引擎语音 API Key" />
+        </div>
+        <div class="field" data-auth="appToken">
+          <label for="appId">AppID</label>
+          <input id="appId" type="text" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="field" data-auth="appToken">
+          <label for="accessToken">Access Token</label>
+          <input id="accessToken" type="password" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="actions">
+          <button type="button" id="clearCredentials" class="secondary">清除本机凭证</button>
+          <span id="saveStatus" role="status"></span>
+        </div>
+      </section>
+
+      <section>
+        <h2>音色与语速</h2>
+        <div class="field">
+          <label for="voiceId">音色</label>
+          <select id="voiceId"></select>
+          <p class="hint">使用 2.0 音色前，请先开通豆包语音合成 2.0。</p>
+        </div>
+        <div class="custom">
+          <div class="field">
+            <label for="customSpeaker">自定义音色 ID（speaker）</label>
+            <input id="customSpeaker" type="text" placeholder="例如 zh_female_xxx_uranus_bigtts 或声音复刻的 S_xxx" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label for="customResourceId">资源 ID（X-Api-Resource-Id）</label>
+            <input id="customResourceId" type="text" list="resourceIds" spellcheck="false" />
+            <datalist id="resourceIds">
+              <option value="seed-tts-2.0"></option>
+              <option value="seed-tts-1.0"></option>
+              <option value="seed-icl-2.0"></option>
+              <option value="seed-icl-1.0"></option>
+            </datalist>
+          </div>
+        </div>
+        <div class="field">
+          <label for="rate">语速</label>
+          <select id="rate"></select>
+        </div>
+        <label for="previewText">试听文字</label>
+        <textarea id="previewText" rows="3" autocomplete="off" spellcheck="false">早晨的第一班渡船靠了岸，风把水面的倒影轻轻折了起来。</textarea>
+        <div class="actions">
+          <button id="preview" type="button">试听</button>
+          <span id="status" role="status"></span>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-row">
+          <h2>阅读进度</h2>
+          <button type="button" class="secondary" id="clearProgress">清空进度</button>
+        </div>
+        <label class="remember"><input type="checkbox" id="rememberProgress" /> 从上次听到的句子继续朗读</label>
+        <p class="hint">本机最多记录 100 篇文章，读完自动清除。选区朗读和无痕窗口不记录进度。</p>
+        <span id="progressStatus" role="status"></span>
+      </section>
+
+      <section>
+        <div class="section-row">
+          <h2>朗读快捷键</h2>
+          <button type="button" class="secondary" id="editShortcuts">修改快捷键</button>
+        </div>
+        <dl id="shortcuts"></dl>
+        <p class="hint">暂停、继续和切句仅控制当前标签页已打开的朗读工具栏。</p>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
