@@ -2,14 +2,14 @@
 
 独立开发的 Chrome 扩展，支持朗读网页正文或选区、逐句高亮和续读。语音由火山引擎「豆包语音合成」提供，默认音色为「甜美桃子 2.0」。需要 Chrome 116 或更高版本。
 
+[从 Chrome 网上应用店安装「听页 · 网页朗读」](https://chromewebstore.google.com/detail/%E5%90%AC%E9%A1%B5-%C2%B7-%E7%BD%91%E9%A1%B5%E6%9C%97%E8%AF%BB/ckngfadonchhkildkhgilhgobfikglfk?hl=zh-CN)
+
 ## 使用
 
-1. 安装依赖并构建：`pnpm install && pnpm build`
-2. 打开 `chrome://extensions`，开启「开发者模式」，点「加载已解压的扩展程序」，选择 `.output/chrome-mv3`。
-3. 打开扩展选项，阅读[隐私政策](https://gist.github.com/caojiafeng76/b2870bd9a8126a0e5bc372f90f633dc9)，同意云端朗读后填写自己的火山引擎凭证，点击「试听」。合成文字和预取可能消耗额度或产生费用。
+1. 打开扩展选项，阅读[隐私政策](https://gist.github.com/caojiafeng76/b2870bd9a8126a0e5bc372f90f633dc9)，同意云端朗读后填写自己的火山引擎凭证，点击「试听」。合成文字和预取可能消耗额度或产生费用。
    - 新版控制台：API Key
    - 旧版控制台：AppID + Access Token
-4. 在普通网页上开始朗读，有三种方式：
+2. 在普通网页上开始朗读，有三种方式：
    - 点工具栏图标；
    - 按 `Ctrl+Shift+U`（再按一次关闭）；
    - 右键选「大声朗读此页」或「朗读选中文字」。
@@ -34,6 +34,9 @@
 暂停、继续和切句只控制当前标签页已打开的朗读工具栏。快捷键被占用时，可在选项页查看实际分配结果，点击「修改快捷键」重新设置。
 
 ## 开发
+
+1. 安装依赖并构建：`pnpm install && pnpm build`
+2. 打开 `chrome://extensions`，开启「开发者模式」，点「加载已解压的扩展程序」，选择 `.output/chrome-mv3`。
 
 ```bash
 pnpm dev        # 启动带热更新的 Chrome

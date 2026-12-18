@@ -4,6 +4,7 @@
 
 | 字段 | 填写内容 |
 | --- | --- |
+| 商店地址 | [听页 · 网页朗读](https://chromewebstore.google.com/detail/%E5%90%AC%E9%A1%B5-%C2%B7-%E7%BD%91%E9%A1%B5%E6%9C%97%E8%AF%BB/ckngfadonchhkildkhgilhgobfikglfk?hl=zh-CN) |
 | 开发者后台 | [Chrome 网上应用店](https://chrome.google.com/webstore/devconsole) |
 | 上传包 | [tingye-tts-0.1.1-chrome.zip](../.output/tingye-tts-0.1.1-chrome.zip) |
 | 语言 | 简体中文 |
