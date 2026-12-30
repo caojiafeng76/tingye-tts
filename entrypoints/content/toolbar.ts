@@ -1,6 +1,7 @@
 import type { PlayerStatus } from '@/lib/messages.ts';
 import { RATES } from '@/lib/settings.ts';
-import { CUSTOM_VOICE_ID, VOICE_GROUPS } from '@/lib/voices.ts';
+import { CUSTOM_VOICE_ID, VOICE_GROUPS, upgradeVoice } from '@/lib/voices.ts';
+import { NovelControls, novelCss } from './novel.ts';
 import { TOOLBAR_TAG } from './extract.ts';
 
 export interface ToolbarHandlers {
@@ -11,10 +12,12 @@ export interface ToolbarHandlers {
   onRate(rate: number): void;
   onVoice(voiceId: string): void;
   onSettings(): void;
+  onNovel?(): void;
   onClose(): void;
 }
 
 export interface Toolbar {
+  novel?:NovelControls;
   setStatus(status: PlayerStatus | 'idle', index: number, total: number): void;
   setMessage(text: string, action?: { label: string; run(): void }): void;
   setRate(rate: number): void;
@@ -100,7 +103,7 @@ export function createToolbar(h: ToolbarHandlers, init: { rate: number; voiceId:
   const host = document.createElement(TOOLBAR_TAG);
   const shadow = host.attachShadow({ mode: 'closed' });
   const style = new CSSStyleSheet();
-  style.replaceSync(CSS_TEXT);
+  style.replaceSync(CSS_TEXT+novelCss);
   shadow.adoptedStyleSheets = [style];
 
   const bar = el('div', 'bar');
@@ -150,6 +153,7 @@ export function createToolbar(h: ToolbarHandlers, init: { rate: number; voiceId:
   document.documentElement.append(host);
 
   const tb: Toolbar = {
+    novel:h.onNovel?new NovelControls(bar,voice,h.onNovel,h.onSettings):undefined,
     setStatus(status, index, total) {
       const active = status === 'playing' || status === 'loading';
       play.innerHTML = active ? ICONS.pause : ICONS.play;
@@ -174,7 +178,7 @@ export function createToolbar(h: ToolbarHandlers, init: { rate: number; voiceId:
       }
     },
     setVoice(id) {
-      voice.value = id;
+      voice.value = upgradeVoice(id);
     },
     destroy() {
       host.remove();

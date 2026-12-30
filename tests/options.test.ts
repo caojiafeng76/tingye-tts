@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { newBook } from '../lib/novel/core.ts';
+import { XIAOHE_V2 } from '../lib/voices.ts';
 
 const { send, save } = vi.hoisted(() => ({
   send: vi.fn().mockResolvedValue({ ok: false, error: '鉴权失败' }),
@@ -8,7 +10,10 @@ const { send, save } = vi.hoisted(() => ({
 }));
 vi.mock('wxt/browser', () => ({
   browser: {
-    runtime: { sendMessage: (msg: { type: string; settings?: unknown }) => msg.type === 'saveOptions' ? save(msg.settings) : send(msg) },
+    runtime: {
+      onMessage: { addListener: vi.fn() },
+      sendMessage: (msg: { type: string; settings?: unknown }) => msg.type === 'saveOptions' ? save(msg.settings) : send(msg),
+    },
     commands: { getAll: async () => [
       { name: 'toggle-playback', description: '暂停 / 继续朗读', shortcut: 'Ctrl+Shift+Y' },
       { name: 'next-sentence', description: '朗读下一句', shortcut: '' },
@@ -24,6 +29,38 @@ beforeEach(async () => {
   await import('../entrypoints/options/main.ts');
 });
 afterEach(() => vi.useRealTimers());
+
+it('没有独立音色的人物可以按别名找到并手动配音，列表操作不自动试听', async () => {
+  const book = newBook('海边 <i>夏天</i>', ['summer'], XIAOHE_V2);
+  book.roles.push({ name: '小白', aliases: ['白白'], roleId: 'r3', voice: '' });
+  send.mockResolvedValueOnce({ list: [book] });
+  const shelf = document.getElementById('books')!;
+  document.getElementById('listBooks')!.click();
+  await vi.waitFor(() => expect(shelf.textContent).toContain(book.name));
+  expect(shelf.querySelector('i')).toBeNull();
+  shelf.querySelector<HTMLButtonElement>('.manage')!.click();
+  const search = shelf.querySelector<HTMLInputElement>('input[type="search"]')!;
+  search.value = '白白';
+  search.dispatchEvent(new Event('input'));
+  const rows = shelf.querySelectorAll('.role-row:not([hidden])');
+  expect(rows.length).toBe(1);
+  expect(rows[0]!.textContent).toContain('未分配独立音色');
+  expect(rows[0]!.querySelector<HTMLButtonElement>('.listen')!.disabled).toBe(true);
+  rows[0]!.querySelector<HTMLButtonElement>('.edit')!.click();
+  const voice = shelf.querySelector('select')!;
+  expect(voice.value).toBe('');
+  voice.value = XIAOHE_V2;
+  voice.dispatchEvent(new Event('change'));
+  expect(send).toHaveBeenCalledOnce();
+  shelf.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+  expect(send).toHaveBeenLastCalledWith({
+    to: 'bg', type: 'novel',
+    req: {
+      action: 'archive', id: book.id,
+      edit: { type: 'updateRole', roleId: 'r3', name: '小白', voice: { before: '', value: XIAOHE_V2 } },
+    },
+  });
+});
 
 it('展示已自定义和未设置的快捷键，关闭和清空进度不修改其他设置', async () => {
   const remember = document.querySelector<HTMLInputElement>('#rememberProgress')!;

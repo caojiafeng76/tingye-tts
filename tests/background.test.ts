@@ -95,3 +95,17 @@ it('创建播放器期间切句只发送最终选中的句子位置', async () =
   expect(send).toHaveBeenCalledOnce();
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'load', index: 1 }));
 });
+
+it('播放器尚未就绪时连续试听，只发送最后一个未取消的请求', async () => {
+  const preview = (previewId: string) =>
+    request({ to: 'bg', type: 'preview', previewId, text: '晨雾散了，我们出发吧。' });
+  const first = preview('first');
+  await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+  const second = preview('second');
+  await request({ to: 'bg', type: 'stopPreview', previewId: 'first' });
+  ready();
+  expect(await first).toMatchObject({ ok: false, error: '试听已取消' });
+  await second;
+  expect(send).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'preview', previewId: 'second' }));
+});

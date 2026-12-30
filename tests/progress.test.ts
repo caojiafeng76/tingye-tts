@@ -92,3 +92,42 @@ it('只保留最近 100 篇，更新旧文章时刷新其顺序', async () => {
   expect(await readProgress('1')).toBeUndefined();
   expect(await readProgress('100')).toEqual(mark);
 });
+
+it('升级已加密的旧配置，按同名音色迁移，不改动密钥或授权',async()=>{
+  await saveSettings({voiceId:'multi_male_m191_v3_uranus_bigtts',apiKey:'example',customResourceId:'seed-tts-3.0'});
+  await migrateSettings();
+  expect(store.voiceId).toBe('zh_male_m191_uranus_bigtts');
+  expect(await loadSettings()).toMatchObject({apiKey:'example',customResourceId:'seed-tts-2.0',cloudAllowed:false});
+});
+
+it('升级保留复刻音色、密钥、阅读进度、档案和偏好，不重复改写已有密文', async () => {
+  const settings = {
+    apiKey: 'offline', rate: 1.5, rememberProgress: false, voiceId: 'custom',
+    customResourceId: 'seed-icl-1.0', customSpeaker: 'S_test',
+  };
+  await saveSettings(settings);
+  await saveProgress({ key: 'page', mark: readingMark(['正文'], 0) });
+  store.novelShelf = await seal('novelShelf', [{ name: '书' }]);
+  const before = structuredClone(store);
+  await migrateSettings();
+  expect(await loadSettings()).toMatchObject(settings);
+  expect(store).toEqual(before);
+  await clearProgress();
+  expect(store.novelShelf).toEqual(before.novelShelf);
+  expect(await loadSettings()).toMatchObject(settings);
+});
+
+it('手填已移除的音色时同样换成表内音色，重新加载后不再迁移', async () => {
+  await saveSettings({
+    voiceId: 'custom', customResourceId: 'doubao-seed-tts-3.0',
+    customSpeaker: 'multi_male_qingcang_v3_uranus_bigtts',
+  });
+  await migrateSettings();
+  expect(await loadSettings()).toMatchObject({
+    voiceId: 'zh_male_ruyayichen_uranus_bigtts',
+    customSpeaker: 'zh_male_ruyayichen_uranus_bigtts', customResourceId: 'seed-tts-2.0',
+  });
+  const before = structuredClone(store);
+  await migrateSettings();
+  expect(store).toEqual(before);
+});

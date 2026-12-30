@@ -1,7 +1,17 @@
+import { setupNovel } from './novel.ts';
 import { browser } from 'wxt/browser';
 import type { Reply, ToBackground } from '@/lib/messages.ts';
-import { DEFAULT_SETTINGS, hasCredentials, loadSettings, RATES, settingsChanged, type AuthMode, type Settings } from '@/lib/settings.ts';
-import { CUSTOM_VOICE_ID, VOICE_GROUPS } from '@/lib/voices.ts';
+import {
+  DEFAULT_SETTINGS,
+  hasCredentials,
+  loadSettings,
+  RATES,
+  settingsChanged,
+  type AuthMode,
+  type Settings,
+} from '@/lib/settings.ts';
+import { CUSTOM_VOICE_ID, XIAOHE_V2 } from '@/lib/voices.ts';
+import { fillVoices } from '@/lib/voice-options.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -14,6 +24,7 @@ const customResourceId = $<HTMLInputElement>('customResourceId');
 const rate = $<HTMLSelectElement>('rate');
 const previewText = $<HTMLTextAreaElement>('previewText');
 const previewBtn = $<HTMLButtonElement>('preview');
+const previewDefault = $<HTMLButtonElement>('previewDefault');
 const status = $<HTMLSpanElement>('status');
 const saveStatus = $<HTMLSpanElement>('saveStatus');
 const cloudAllowed = $<HTMLInputElement>('cloudAllowed');
@@ -22,13 +33,7 @@ const clearProgress = $<HTMLButtonElement>('clearProgress');
 const progressStatus = $<HTMLSpanElement>('progressStatus');
 const authRadios = document.querySelectorAll<HTMLInputElement>('input[name="authMode"]');
 
-for (const g of VOICE_GROUPS) {
-  const og = document.createElement('optgroup');
-  og.label = g.label;
-  for (const v of g.voices) og.append(new Option(v.name, v.id));
-  voiceId.append(og);
-}
-voiceId.add(new Option('自定义音色 / 声音复刻…', CUSTOM_VOICE_ID));
+fillVoices(voiceId, '自定义音色 / 声音复刻…');
 for (const r of RATES) rate.add(new Option(`${r}×`, String(r)));
 
 function authMode(): AuthMode {
@@ -37,6 +42,7 @@ function authMode(): AuthMode {
 
 function syncVisibility(): void {
   const mode = authMode();
+  previewDefault.hidden = voiceId.value === XIAOHE_V2;
   for (const el of document.querySelectorAll<HTMLElement>('[data-auth]')) el.hidden = el.dataset.auth !== mode;
   document.querySelector('.custom')!.classList.toggle('show', voiceId.value === CUSTOM_VOICE_ID);
 }
@@ -80,7 +86,9 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let writing = Promise.resolve();
 async function persist(settings: Partial<Settings>): Promise<void> {
   const result: Reply | undefined = await browser.runtime.sendMessage({
-    to: 'bg', type: 'saveOptions', settings,
+    to: 'bg',
+    type: 'saveOptions',
+    settings,
   } satisfies ToBackground);
   if (!result?.ok) throw new Error('设置保存失败，请重试');
 }
@@ -90,6 +98,18 @@ function flushSave(): Promise<void> {
   saveTimer = undefined;
   writing = persist(read());
   return writing;
+}
+
+async function syncSettings() {
+  if (saveTimer === undefined) return writing;
+  const action = latestAction;
+  try {
+    await flushSave();
+    if (action === latestAction) saveStatus.textContent = '已保存';
+  } catch (error) {
+    if (action === latestAction) saveStatus.textContent = '设置保存失败，请重试';
+    throw error;
+  }
 }
 
 function save(immediate = false, message = '已保存'): void {
@@ -113,7 +133,8 @@ function save(immediate = false, message = '已保存'): void {
   else saveTimer = setTimeout(commit, 300);
 }
 
-for (const el of [apiKey, appId, accessToken, customSpeaker, customResourceId]) el.addEventListener('input', () => save());
+for (const el of [apiKey, appId, accessToken, customSpeaker, customResourceId])
+  el.addEventListener('input', () => save());
 for (const el of [voiceId, rate, ...authRadios]) el.addEventListener('change', () => save());
 cloudAllowed.addEventListener('change', () => save(true, cloudAllowed.checked ? '已允许云端朗读' : '已关闭云端朗读'));
 $('clearCredentials').addEventListener('click', () => {
@@ -125,33 +146,35 @@ window.addEventListener('pagehide', () => {
   if (saveTimer !== undefined) void flushSave().catch(() => {});
 });
 
-previewBtn.addEventListener('click', async () => {
+previewBtn.addEventListener('click', () => void preview());
+previewDefault.addEventListener('click', () => void preview(XIAOHE_V2));
+
+async function preview(override?: string) {
   const s = read();
   if (!s.cloudAllowed) return setStatus('请先允许云端朗读', 'err');
   if (!hasCredentials(s)) return setStatus('请先填写凭证', 'err');
-  if (s.voiceId === CUSTOM_VOICE_ID && !s.customSpeaker) return setStatus('请填写自定义音色 ID', 'err');
+  if (!override && s.voiceId === CUSTOM_VOICE_ID && !s.customSpeaker) return setStatus('请填写自定义音色 ID', 'err');
   const action = ++latestAction;
-  previewBtn.disabled = true;
+  previewDefault.disabled = previewBtn.disabled = true;
   setStatus('合成中…');
   const msg: ToBackground = { to: 'bg', type: 'preview', text: previewText.value.trim() || '你好' };
+  if (override) msg.voiceId = override;
   try {
     // 输入后立即试听、刷新页面时，不能丢掉还在等待防抖的设置。
-    await (saveTimer !== undefined ? flushSave() : writing);
+    await syncSettings();
     if (action !== latestAction) return;
-    saveStatus.textContent = '已保存';
     const res: Reply | undefined = await browser.runtime.sendMessage(msg);
     if (action !== latestAction) return;
-    if (res?.ok) setStatus('正在播放', 'ok');
+    if (res?.ok) setStatus(override ? '2.0 试听成功，默认音色未变' : '正在播放', 'ok');
     else setStatus(res?.error ?? '试听失败', 'err');
   } catch (e) {
     if (action === latestAction) {
-      saveStatus.textContent = '';
       setStatus(`保存或试听失败：${e instanceof Error ? e.message : String(e)}`, 'err');
     }
   } finally {
-    previewBtn.disabled = false;
+    previewDefault.disabled = previewBtn.disabled = false;
   }
-});
+}
 
 // 在网页工具栏里改了音色或语速时同步过来（本页正在编辑时不覆盖）
 browser.storage.onChanged.addListener(async (changes, area) => {
@@ -172,9 +195,12 @@ remember.addEventListener('change', async () => {
 
 clearProgress.addEventListener('click', async () => {
   clearProgress.disabled = true;
-  const result: Reply | undefined = await browser.runtime.sendMessage({
-    to: 'bg', type: 'clearProgress',
-  } satisfies ToBackground).catch(() => undefined);
+  const result: Reply | undefined = await browser.runtime
+    .sendMessage({
+      to: 'bg',
+      type: 'clearProgress',
+    } satisfies ToBackground)
+    .catch(() => undefined);
   progressStatus.textContent = result?.ok ? '已清空所有阅读进度' : '清空失败，请重试';
   clearProgress.disabled = false;
 });
@@ -208,3 +234,4 @@ try {
 }
 document.querySelector('main')!.inert = false;
 await renderShortcuts();
+await setupNovel(syncSettings);

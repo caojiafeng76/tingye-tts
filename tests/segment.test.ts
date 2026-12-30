@@ -15,6 +15,17 @@ describe('segmentPieces', () => {
     document.body.innerHTML = '';
   });
 
+  it('长引号在表情边界分割，保留跨行内标签、换行段落和高亮',()=>{
+    const text='“'+'雨'.repeat(298)+'🌊'+'桥'.repeat(48)+'”';
+    const sentences=sentencesOf('<p><b>'+text.slice(0,90)+'</b>'+text.slice(90)+'<br>门外有脚步声。</p>');
+    expect(sentences.map(s=>s.text).join('')).toBe(text+'门外有脚步声。');
+    expect(sentences.map(s=>s.paragraph)).toEqual([0,0,1]);
+    for(const s of sentences){
+      expect(s.range.toString()).toBe(s.text);
+      expect(s.text).not.toMatch(/[\uD800-\uDBFF]$/);
+    }
+  });
+
   it('按中文句末标点断句', () => {
     expect(texts('<p>今天天气很好。我们去公园散步吧！你觉得怎么样？</p>')).toEqual([
       '今天天气很好。',

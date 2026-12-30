@@ -1,6 +1,7 @@
 export interface Sentence {
   text: string;
   range: Range;
+  paragraph?: number;
 }
 
 /** 要朗读的一段文本：某个文本节点的 [start, end) 部分 */
@@ -102,13 +103,20 @@ export function segmentPieces(pieces: TextPiece[], locale?: string): Sentence[] 
 
   let group: TextPiece[] = [];
   let groupBlock: Element | null = null;
+  let paragraph = 0;
   const flush = () => {
-    if (group.length) out.push(...segmentGroup(group, segmenter));
+    if (group.length) {
+      for (const sentence of segmentGroup(group, segmenter)) {
+        sentence.paragraph = paragraph;
+        out.push(sentence);
+      }
+      paragraph++;
+    }
     group = [];
   };
   for (const p of pieces) {
     const block = nearestBlock(p.node, blockCache);
-    if (block !== groupBlock) {
+    if (block !== groupBlock || p.breakBefore) {
       flush();
       groupBlock = block;
     }
@@ -171,6 +179,7 @@ function splitLong(str: string, start: number, end: number): [number, number][] 
       }
     }
     if (cut < 0) cut = start + MAX_LEN;
+    if (/[\uD800-\uDBFF]/.test(str[cut - 1]!)) cut--;
     out.push([start, cut]);
     start = cut;
   }

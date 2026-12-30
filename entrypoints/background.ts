@@ -2,9 +2,11 @@ import { browser, type Browser } from 'wxt/browser';
 import { HIGHLIGHT_CSS } from '@/lib/highlight-style.ts';
 import { defineBackground } from 'wxt/utils/define-background';
 import type { ReadMode, Reply, ToBackground, ToContent, ToOffscreen } from '@/lib/messages.ts';
-import { hasCredentials, loadSettings, migrateSettings, saveSettings, settingsChanged } from '@/lib/settings.ts';
+import { hasCredentials, loadSettings, migrateSettings, resolveVoice, saveSettings, settingsChanged } from '@/lib/settings.ts';
 import { pageKey, resumeIndex } from '@/lib/progress.ts';
 import { clearProgress, migrateProgress, readProgress, saveProgress } from '@/lib/progress-store.ts';
+
+import { novelRequest, permissionsRemoved } from '@/lib/novel/handler.ts';
 
 const OFFSCREEN_URL = '/offscreen.html';
 const CONTENT_SCRIPT = '/content-scripts/content.js';
@@ -12,6 +14,7 @@ const CONTENT_SCRIPT = '/content-scripts/content.js';
 let creating: Promise<void> | null = null;
 let consentVersion = 0;
 let saving = Promise.resolve();
+let lastPreview: { id?: string } | undefined;
 // 首次创建 offscreen 可能慢于下一次点击，关闭或换页后不能再发出旧的 load。
 let pendingStart: { tabId: number; index: number; resume: boolean } | undefined;
 
@@ -80,11 +83,15 @@ async function activate(tab: Browser.tabs.Tab | undefined, mode: ReadMode): Prom
 async function handle(msg: ToBackground, sender: Browser.runtime.MessageSender): Promise<unknown> {
   const tabId = sender.tab?.id;
   switch (msg.type) {
+    case 'novel':
+      return novelRequest(msg.req, sender).catch(() => ({ error: '操作失败，请检查本机存储或密钥设置' }));
     case 'start': {
       if (tabId == null) return;
+      lastPreview = undefined;
       if (pendingStart && pendingStart.tabId !== tabId) {
         void toTab(pendingStart.tabId, {
-          type: 'playerState', state: { status: 'stopped', index: pendingStart.index },
+          type: 'playerState',
+          state: { status: 'stopped', index: pendingStart.index },
         }).catch(() => {});
       }
       const request = { tabId, index: msg.index, resume: msg.progress === 'resume' };
@@ -106,7 +113,14 @@ async function handle(msg: ToBackground, sender: Browser.runtime.MessageSender):
         if (mark && request.resume) request.index = resumeIndex(msg.texts, mark) ?? request.index;
         pendingStart = undefined;
         await browser.runtime.sendMessage({
-          to: 'offscreen', type: 'load', tabId, texts: msg.texts, index: request.index, config, progressKey,
+          to: 'offscreen',
+          type: 'load',
+          tabId,
+          texts: msg.texts,
+          index: request.index,
+          config,
+          progressKey,
+          novel: msg.novel,
         } satisfies ToOffscreen);
         return { ok: true } satisfies Reply;
       } finally {
@@ -115,15 +129,20 @@ async function handle(msg: ToBackground, sender: Browser.runtime.MessageSender):
     }
     case 'control':
       if (tabId == null) return;
+      if (msg.action === 'resume') lastPreview = undefined;
       if (msg.action !== 'resume') cancelStart(tabId);
       return (
-        (await toOffscreen({ to: 'offscreen', type: 'control', tabId, action: msg.action }, msg.action === 'resume')) ?? {
+        (await toOffscreen(
+          { to: 'offscreen', type: 'control', tabId, action: msg.action },
+          msg.action === 'resume',
+        )) ?? {
           ok: false,
           error: 'no-session',
         }
       );
     case 'seek':
       if (tabId == null) return;
+      lastPreview = undefined;
       if (pendingStart?.tabId === tabId) {
         pendingStart.index = msg.index;
         pendingStart.resume = false;
@@ -144,13 +163,29 @@ async function handle(msg: ToBackground, sender: Browser.runtime.MessageSender):
     case 'clearProgress':
       await clearProgress();
       return { ok: true } satisfies Reply;
+    case 'stopPreview':
+      if (lastPreview?.id === msg.previewId) lastPreview = undefined;
+      return toOffscreen({ to: 'offscreen', type: 'stopPreview', previewId: msg.previewId }, false);
     case 'preview': {
+      const request = { id: msg.previewId };
+      lastPreview = request;
       const version = consentVersion;
       const config = await loadSettings();
+      if (msg.voiceId) config.voiceId = msg.voiceId;
       if (!config.cloudAllowed) return { ok: false, error: '请先允许云端朗读' } satisfies Reply;
+      if (!hasCredentials(config)) return { ok: false, error: '请先填写语音凭证' } satisfies Reply;
+      if (!resolveVoice(config).speaker) return { ok: false, error: '请先填写自定义音色 ID' } satisfies Reply;
       await ensureOffscreen();
+      if (lastPreview !== request) return { ok: false, error: '试听已取消' } satisfies Reply;
+      lastPreview = undefined;
       if (version !== consentVersion) return { ok: false, error: '授权已变更，请重新试听' } satisfies Reply;
-      return browser.runtime.sendMessage({ to: 'offscreen', type: 'preview', config, text: msg.text } satisfies ToOffscreen);
+      return browser.runtime.sendMessage({
+        to: 'offscreen',
+        type: 'preview',
+        config,
+        text: msg.text,
+        previewId: msg.previewId,
+      } satisfies ToOffscreen);
     }
     case 'playerState':
       // offscreen 没有 tabs API，由这里转发；tab 已不在时让 offscreen 停掉
@@ -163,6 +198,9 @@ async function handle(msg: ToBackground, sender: Browser.runtime.MessageSender):
 }
 
 export default defineBackground(() => {
+  browser.permissions?.onRemoved?.addListener(({ origins }) => {
+    void permissionsRemoved(origins).catch(() => {});
+  });
   browser.runtime.onInstalled.addListener(({ reason }) => {
     browser.contextMenus.create({ id: 'read-selection', title: '朗读选中文字', contexts: ['selection'] });
     browser.contextMenus.create({ id: 'read-page', title: '大声朗读此页', contexts: ['page'] });

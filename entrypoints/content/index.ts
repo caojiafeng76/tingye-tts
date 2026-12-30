@@ -1,6 +1,14 @@
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import type { ControlAction, PlaybackShortcut, PlayerState, ReadMode, Reply, ToBackground, ToContent } from '@/lib/messages.ts';
+import type {
+  ControlAction,
+  PlaybackShortcut,
+  PlayerState,
+  ReadMode,
+  Reply,
+  ToBackground,
+  ToContent,
+} from '@/lib/messages.ts';
 import { DEFAULT_SETTINGS } from '@/lib/settings.ts';
 import { currentSelection, extractPage, extractRange, startIndex } from './extract.ts';
 import { highlight, startScrollTracking, stopScrollTracking } from './highlight.ts';
@@ -67,6 +75,9 @@ class Reader {
     }
     selection && document.getSelection()?.removeAllRanges();
 
+    const current = this.sentences;
+    if (this.toolbar?.novel) await this.toolbar.novel.init(current, this.readingPage);
+    if (current !== this.sentences) return;
     if (this.sentences.length === 0) {
       highlight(null);
       this.setStatus('idle');
@@ -91,6 +102,7 @@ class Reader {
         onPlayPause: () => this.shortcut('toggle-playback'),
         onPrev: () => this.shortcut('previous-sentence'),
         onNext: () => this.shortcut('next-sentence'),
+        onNovel: () => void this.switchMode(),
         onRestart: () => void this.seek(0),
         onRate: (rate) => void browser.storage.local.set({ rate }),
         onVoice: (voiceId) => void browser.storage.local.set({ voiceId }),
@@ -117,6 +129,15 @@ class Reader {
     stopScrollTracking();
   }
 
+  private async switchMode() {
+    const sentences = this.sentences;
+    const paused = this.status === 'paused';
+    await this.control('stop');
+    if (this.sentences !== sentences) return;
+    if (paused) this.setStatus('paused');
+    else await this.start(this.index);
+  }
+
   private async start(index: number, resume = false): Promise<void> {
     const sentences = this.sentences;
     if (!sentences[index]) return;
@@ -125,6 +146,11 @@ class Reader {
     // 恢复进度时等播放器回报实际起点，避免先滚到视口再滚到断点。
     if (!resume) highlight(sentences[index].range);
     const msg: ToBackground = { to: 'bg', type: 'start', texts: sentences.map((s) => s.text), index };
+    if (this.toolbar?.novel) {
+      const novel = await this.toolbar.novel.session(sentences);
+      if (!this.stillLoading(sentences, index)) return;
+      if (novel) msg.novel = novel;
+    }
     if (this.readingPage) msg.progress = resume ? 'resume' : 'track';
     const res = await send(msg);
     if (sentences === this.sentences && res && !res.ok) this.showError(res.error);
@@ -180,6 +206,8 @@ class Reader {
 
   onPlayerState(state: PlayerState): void {
     if (!this.toolbar || !this.sentences.length) return;
+    // 换档时旧会话的停止通知可能晚于新会话的加载，不能覆盖新档的进度或暂停状态。
+    if (state.novel && this.toolbar.novel && !this.toolbar.novel.update(state.novel)) return;
     this.index = state.index;
     switch (state.status) {
       case 'loading':

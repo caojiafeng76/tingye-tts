@@ -26,7 +26,7 @@
           听页是独立开发的第三方扩展。请使用自己的火山引擎豆包语音凭证，合成和试听可能产生费用。
         </p>
         <div class="notice">
-          <p>开始朗读或试听后，听页会将正文、选区或试听文字连同凭证和音色参数，通过 HTTPS 直接发送给火山引擎（openspeech.bytedance.com）合成语音。</p>
+          <p>开始朗读或试听后，听页会将正文、选区或试听文字连同凭证和音色参数，通过 HTTPS 直接发送给火山引擎合成语音。合成服务使用 openspeech.bytedance.com。</p>
           <p>播放时最多提前合成后两句。停止后无法撤回已发送的内容，请勿朗读敏感信息。凭证在本机加密保存。</p>
           <label class="remember"><input type="checkbox" id="cloudAllowed" /> 我同意按上述方式发送数据以合成语音</label>
           <a href="https://gist.github.com/caojiafeng76/b2870bd9a8126a0e5bc372f90f633dc9" target="_blank" rel="noreferrer">查看隐私政策 ↗</a>
@@ -58,20 +58,19 @@
         <div class="field">
           <label for="voiceId">音色</label>
           <select id="voiceId"></select>
-          <p class="hint">使用 2.0 音色前，请先开通豆包语音合成 2.0。</p>
+          <p class="hint">默认使用小何 2.0。请确认凭证所属项目已开通语音合成 2.0。</p>
         </div>
         <div class="custom">
           <div class="field">
             <label for="customSpeaker">自定义音色 ID（speaker）</label>
-            <input id="customSpeaker" type="text" placeholder="例如 zh_female_xxx_uranus_bigtts 或声音复刻的 S_xxx" spellcheck="false" />
+            <input id="customSpeaker" type="text" placeholder="例如 zh_female_xiaohe_uranus_bigtts 或声音复刻的 S_xxx" spellcheck="false" />
           </div>
           <div class="field">
-            <label for="customResourceId">资源 ID（X-Api-Resource-Id）</label>
+            <label for="customResourceId">资源 ID</label>
             <input id="customResourceId" type="text" list="resourceIds" spellcheck="false" />
             <datalist id="resourceIds">
               <option value="seed-tts-2.0"></option>
               <option value="seed-tts-1.0"></option>
-              <option value="seed-icl-2.0"></option>
               <option value="seed-icl-1.0"></option>
             </datalist>
           </div>
@@ -84,6 +83,9 @@
         <textarea id="previewText" rows="3" autocomplete="off" spellcheck="false">早晨的第一班渡船靠了岸，风把水面的倒影轻轻折了起来。</textarea>
         <div class="actions">
           <button id="preview" type="button">试听</button>
+          <button id="previewDefault" hidden type="button" class="secondary" title="用上方文字验证 2.0，不更改已选音色">试听小何 2.0</button>
+        </div>
+        <div class="preview-status">
           <span id="status" role="status"></span>
         </div>
       </section>
@@ -106,7 +108,118 @@
         <dl id="shortcuts"></dl>
         <p class="hint">暂停、继续和切句仅控制当前标签页已打开的朗读工具栏。</p>
       </section>
+      <section class="novel-config">
+        <h2>小说分析</h2>
+        <p class="hint">可选。保存后，在朗读工具栏为一本书打开「小说模式」。普通文章保持原有朗读方式。</p>
+        <div class="analysis-fields">
+          <div class="field"><label for="provider">分析服务</label><select id="provider"><option value="openai">OpenAI</option><option value="deepseek">DeepSeek</option></select></div>
+          <div class="field"><label for="model">模型</label><input type="text" id="model" spellcheck="false" /></div>
+          <div class="field"><label for="analysisKey">分析 API Key</label><input type="password" id="analysisKey" autocomplete="off" spellcheck="false" /></div>
+        </div>
+        <div class="notice">
+          <p>小说模式会向选中的 OpenAI（api.openai.com）或 DeepSeek（api.deepseek.com）发送分段原文、必要前后文、相关角色的姓名与别名、已确认的性别、年龄段、特征和称呼关系，以及最近对话和连续引语的说话人、听者及语气。按场景提前分析一批，可能另行计费。请勿发送敏感信息。</p>
+          <p>剧情记忆默认开启。听完关键片段后，本机会加密保存原文短分句、关系变化和身份揭示。后续分析会附上本书相关前情，可能增加用量。可在每本书的「剧情记忆」中暂停或清空。</p>
+          <p>两家密钥独立保存在本机。浏览器内加密无法防止设备被控制或扩展被篡改。清除密钥无法撤回已发送的内容。</p>
+          <label class="remember"><input type="checkbox" id="analysisAllowed" /> 同意发送给所选服务并启用分析</label>
+        </div>
+        <div class="actions"><button id="analysisSave" disabled>保存并选用</button><button class="secondary" id="analysisClear">清除此服务密钥</button><span id="analysisStatus" role="status"></span></div>
+        <p class="hint">本机按书加密保存开关、角色、别名、性别及判断依据、年龄段、关系、特征、音色及锁定状态、纠正记录和换声建议。清空阅读进度不影响档案。</p>
+        <button type="button" class="secondary" id="listBooks" aria-controls="books" aria-expanded="false">管理小说档案</button>
+        <div id="books" hidden></div>
+      </section>
+
     </main>
+    <template id="bookCard">
+      <article class="book">
+        <div class="book-header">
+          <div><strong class="book-title"></strong><div class="book-meta"></div></div>
+          <div class="book-actions">
+            <button class="secondary rename">改名</button>
+            <button class="manage" aria-expanded="false">角色管理</button>
+            <button class="secondary plot-toggle" aria-expanded="false">剧情记忆</button>
+            <button class="secondary delete">删除档案</button>
+          </div>
+        </div>
+        <div class="book-status" role="status"></div>
+      </article>
+    </template>
+    <template id="bookPlot">
+      <section class="book-plot" aria-label="剧情记忆">
+        <div class="plot-heading">
+          <strong></strong>
+          <div class="book-actions">
+            <button type="button" class="secondary plot-pause"></button>
+            <button type="button" class="secondary plot-clear">清空剧情</button>
+          </div>
+        </div>
+        <p class="hint plot-explain"></p>
+        <div class="plot-body">
+          <label>查看章节<select class="plot-chapter"></select></label>
+          <div class="plot-reading">
+            <h4>本章摘要</h4>
+            <p class="plot-summary"></p>
+            <ol class="plot-notes"></ol>
+          </div>
+        </div>
+        <p class="plot-status" role="status"></p>
+      </section>
+    </template>
+    <template id="renameBook">
+      <form class="rename-book">
+        <input type="text" aria-label="档案名称" maxlength="80" autocomplete="off" />
+        <button type="submit">保存名称</button>
+        <button type="button" class="secondary cancel">取消</button>
+      </form>
+    </template>
+    <template id="bookCast">
+      <div class="book-cast">
+        <div class="role-search">
+          <label>角色名或别名 <span class="match-count"></span>
+            <input type="search" placeholder="搜索角色名或别名" autocomplete="off" aria-label="搜索角色名或别名" />
+          </label>
+          <button class="secondary add">新建角色</button>
+        </div>
+        <p class="hint sample-hint"></p>
+        <div class="role-list"></div>
+        <p class="hint no-match" hidden>没有匹配的角色，请尝试其他姓名或别名。</p>
+      </div>
+    </template>
+    <template id="bookRole">
+      <div class="role-row">
+        <div><strong></strong><span class="role-aliases"></span><small class="role-info"></small></div>
+        <span class="role-voice"></span>
+        <div class="book-actions">
+          <button class="secondary listen">试听</button>
+          <button class="secondary edit">编辑</button>
+        </div>
+        <div role="status"></div>
+      </div>
+    </template>
+    <template id="roleForm">
+      <form class="role-editor">
+        <label>角色姓名<input class="role-name" type="text" maxlength="32" autocomplete="off" /></label>
+        <label>别名<input class="aliases" type="text" placeholder="多个别名用逗号分隔" autocomplete="off" /></label>
+        <label>角色音色<select class="sound"></select></label>
+        <label class="gender-field">角色性别
+          <select class="role-gender">
+            <option value="未知">自动判断</option>
+            <option value="男">男</option>
+            <option value="女">女</option>
+          </select>
+        </label>
+        <label class="voice-lock"><input type="checkbox" />锁定音色</label>
+        <div class="role-advice" hidden>
+          <span></span>
+          <button type="button" class="secondary suggest">选用并试听</button>
+        </div>
+        <div class="book-actions">
+          <button type="button" class="secondary listen">试听备选</button>
+          <button type="submit">保存角色</button>
+          <button type="button" class="secondary cancel">取消</button>
+        </div>
+        <div role="status"></div>
+      </form>
+    </template>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

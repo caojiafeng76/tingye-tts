@@ -133,6 +133,7 @@ a {
   font-weight: 500;
 }
 input[type='text'],
+input[type='search'],
 input[type='password'],
 select,
 textarea {
@@ -178,6 +179,7 @@ button:disabled {
   opacity: 0.6;
   cursor: progress;
 }
+.preview-status { margin-top: 8px; min-height: 1.6em; }
 #status.ok {
   color: var(--ok);
 }
@@ -241,7 +243,108 @@ section > .hint:last-child {
   margin: 0;
   text-align: right;
 }
+.novel-config { grid-column: 1 / -1; }
+.analysis-fields { display: grid; grid-template-columns: 1fr 1.4fr 2fr; gap: 12px; }
+.analysis-fields .field { margin-bottom: 0; }
+.novel-config .actions { margin-bottom: 16px; flex-wrap: wrap; }
+#books { margin-top: 14px; overflow-wrap: anywhere; }
+#books [hidden], #books [role='status']:empty { display: none; }
+#books [role='status'] { color: var(--danger); font-size: 13px; grid-column: 1 / -1; }
+#books .book-status { margin: 0 0 10px; }
+#books .book-status.saved { color: var(--ok); }
+#books button { flex: none; font-size: 13px; padding: 6px 12px; }
+#books button:disabled { cursor: default; }
+.book { border-top: 1px solid var(--line); }
+.book-header, .book-actions, .rename-book, .role-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.book-header, .rename-book { padding: 14px 0; justify-content: space-between; }
+.book-title { font-size: 15px; }
+.book-meta, .role-aliases, .role-voice, .role-search, .role-editor label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.book-meta { margin-top: 3px; }
+.book .delete { color: var(--muted); }
+.book .delete:hover { color: var(--danger); }
+.book [aria-expanded='true'], .book .listen.playing {
+  color: var(--accent);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.book-cast { border-top: 1px solid var(--line); padding: 12px 0; }
+.book-plot { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0; }
+.plot-heading { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.book-plot .hint { margin: 6px 0 12px; }
+.plot-clear { color: var(--danger); }
+.plot-body { padding: 14px; border-radius: 8px; background: var(--bg); }
+.plot-body label { font-size: 13px; color: var(--muted); }
+.plot-chapter { width: auto; max-width: 100%; margin-left: 10px; background: var(--card); }
+.plot-reading { border-left: 2px solid var(--accent); padding-left: 14px; }
+.plot-reading h4 { margin: 14px 0 4px; font-size: 13px; color: var(--accent); }
+.plot-summary { font: 16px/1.85 "Songti SC", SimSun, serif; margin: 0; }
+.plot-notes { padding: 0; margin: 0; list-style: none; }
+.plot-notes li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; padding-top: 8px; font-size: 14px; }
+.plot-notes span, .plot-notes small { color: var(--muted); font-size: 12px; }
+.plot-notes small { margin-left: auto; font-variant-numeric: tabular-nums; }
+.role-search { align-items: end; gap: 12px; }
+.role-search label, .rename-book input { flex: 1 1 180px; min-width: 0; }
+.match-count { float: right; font-variant-numeric: tabular-nums; }
+.role-search input, .role-editor input, .role-editor select { display: block; margin-top: 4px; }
+.book-cast .sample-hint { margin: 8px 0 4px; }
+.role-list { max-height: 440px; overflow-y: auto; }
+.role-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 4px;
+}
+.role-row + .role-row { border-top: 1px solid var(--line); }
+.role-row .role-aliases:not(:empty) { margin-left: 8px; }
+.role-info { display: block; color: var(--muted); font-size: 12px; }
+.role-info.review { color: var(--accent); }
+.book .listen { color: var(--accent); }
+.book .listen:not(:disabled)::before {
+  content: '';
+  display: inline-block;
+  margin-right: 6px;
+  border: 5px solid transparent;
+  border-left: 8px solid currentColor;
+  border-right: 0;
+}
+.book .listen.playing::before { border: 4px solid currentColor; }
+.role-editor {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  padding: 14px;
+  gap: 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.role-editor label { flex: 1 1 160px; min-width: 0; }
+.role-editor .gender-field { flex: 0 1 126px; min-width: 106px; }
+.role-editor .voice-lock { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 38px; }
+.role-editor .voice-lock input { margin: 0; }
+.role-advice { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.role-advice .suggest { color: var(--accent); }
+.role-editor > .book-actions { flex-basis: 100%; }
+.role-editor [role='status'] { flex-basis: 100%; }
+.role-editor input[type='text'], .role-editor select { background: var(--card); color: var(--fg); }
+@media (max-width: 580px) {
+  .book-header > div:first-child { width: 100%; }
+  .role-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+  .role-row > .book-actions { grid-area: 1 / 2 / 3; }
+  .role-editor { padding: 10px; }
+  #books button { padding: 6px 9px; }
+}
 @media (max-width: 850px) {
+  .analysis-fields { grid-template-columns: 1fr; }
   main { max-width: 640px; grid-template-columns: 1fr; padding: 24px 12px; gap: 14px; }
   section { padding: 16px; }
   header { margin-left: 0; }
