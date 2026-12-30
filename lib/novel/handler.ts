@@ -1,7 +1,7 @@
 import { browser, type Browser } from 'wxt/browser';
 import { analyzeBatch, permission } from './api.ts';
 import { identity } from './identity.ts';
-import { account, bindBook, books, editStoredBook, lookupBook, saveAccount, updateBook } from './store.ts';
+import { account, bindBook, bookList, editStoredBook, lookupBook, saveAccount, setDefaultBook, updateBook } from './store.ts';
 import type { ToOffscreen } from '../messages.ts';
 import type { Request, Response } from './rpc.ts';
 
@@ -45,15 +45,27 @@ export async function novelRequest(r: Request, sender: Browser.runtime.MessageSe
   }
   if (r.action === 'bind' && sender.tab && !sender.tab.incognito) {
     try {
-      return { book: await bindBook(r.keys, r.previous, r.target, r.enabled, r.create) };
+      return { book: await bindBook(r.keys, r.previous, r.target, r.enabled, r.create, r.expectedDefault) };
     } catch (e) {
       return { error: e instanceof Error ? e.message : '存档保存失败' };
     }
   }
   if (r.action === 'lookup') {
     if (sender.tab?.incognito && !options) return {};
-    if (r.list) return { list: await books() };
+    if (r.list) {
+      const { list, defaultId } = await bookList();
+      // 网页只需要候选名称，角色、纠正和剧情在选定档案后再取。
+      if (!options) return { choices: list.map(({ id, name }) => ({ id, name })), defaultId };
+      return { list, defaultId };
+    }
     return lookupBook(r.keys);
+  }
+  if (r.action === 'defaultBook' && options) {
+    try {
+      return { defaultId: await setDefaultBook(r.id, r.previous) };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : '无法保存默认文档' };
+    }
   }
   if (r.action === 'archive' && options) {
     try {

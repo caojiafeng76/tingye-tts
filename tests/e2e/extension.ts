@@ -152,7 +152,7 @@ async function prepareExtension(path: string, origin: string) {
   await cp('.output/chrome-mv3', path, { recursive: true });
   const manifestPath = join(path, 'manifest.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  manifest.host_permissions = ['http://127.0.0.1/*'];
+  manifest.host_permissions = ['http://127.0.0.1/*', 'http://localhost/*'];
   delete manifest.optional_host_permissions;
   await writeFile(manifestPath, JSON.stringify(manifest));
   const endpoints = new Map([
@@ -268,7 +268,7 @@ class ReaderPage {
 interface Extension {
   server: SpeechServer;
   options(): Promise<Page>;
-  reader(path?: string): Promise<ReaderPage>;
+  reader(path?: string, host?: '127.0.0.1' | 'localhost'): Promise<ReaderPage>;
   restart(): Promise<void>;
   progress(): Promise<number | null>;
 }
@@ -321,9 +321,11 @@ export const test = base.extend<{ extension: Extension }>({
             context = await launch();
             worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
           },
-          async reader(path = '/article') {
+          async reader(path = '/article', host = '127.0.0.1') {
             const page = await context.newPage();
-            await page.goto(server.origin + path);
+            const url = new URL(server.origin + path);
+            url.hostname = host;
+            await page.goto(url.href);
             await page.bringToFront();
             const id = await worker.evaluate(async () => {
               const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

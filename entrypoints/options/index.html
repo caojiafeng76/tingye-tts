@@ -132,8 +132,9 @@
     <template id="bookCard">
       <article class="book">
         <div class="book-header">
-          <div><strong class="book-title"></strong><div class="book-meta"></div></div>
+          <div><strong class="book-title"></strong><span class="default-badge" hidden>默认文档</span><div class="book-meta"></div></div>
           <div class="book-actions">
+            <button class="secondary set-default" type="button">设为默认文档</button>
             <button class="secondary rename">改名</button>
             <button class="manage" aria-expanded="false">角色管理</button>
             <button class="secondary plot-toggle" aria-expanded="false">剧情记忆</button>

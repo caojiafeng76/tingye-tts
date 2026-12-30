@@ -27,6 +27,7 @@ export function setupArchive(syncSettings: () => Promise<void>) {
   let query = '';
   let revision = 0;
   let dirty = false;
+  let defaultId: string | null = null;
   const plot = plotPanel(shelf, refresh);
   const preview = rolePreview(syncSettings, () => {
     if (dirty) void refresh();
@@ -39,7 +40,7 @@ export function setupArchive(syncSettings: () => Promise<void>) {
     const busy = () => preview.busy || plot.saving || !!shelf.querySelector('form');
     dirty = true;
     if (busy()) return;
-    const { list, error } = await rpc({ action: 'lookup', keys: [], list: true });
+    const { list, defaultId: selected, error } = await rpc({ action: 'lookup', keys: [], list: true });
     if (shelf.hidden || rev !== revision || busy()) return;
     dirty = false;
     const search = shelf.querySelector<HTMLInputElement>('input[type=search]');
@@ -54,7 +55,11 @@ export function setupArchive(syncSettings: () => Promise<void>) {
       const item = shelf.children[i] as HTMLElement;
       return item.dataset.id === book.id && item.dataset.version === String(book.version);
     };
-    if (list.length && shelf.childElementCount === list.length && list.every(sameVersion)) return;
+    defaultId = selected ?? null;
+    if (list.length && shelf.childElementCount === list.length && list.every(sameVersion)) {
+      shelf.querySelectorAll<HTMLElement>('.book').forEach(renderDefault);
+      return;
+    }
     if (!list.some((book) => book.id === expanded)) expanded = query = '';
     shelf.replaceChildren(...list.map(card));
     if (!list.length) shelf.textContent = '暂无本机档案';
@@ -67,6 +72,14 @@ export function setupArchive(syncSettings: () => Promise<void>) {
     }
   }
 
+  function renderDefault(item: HTMLElement) {
+    const active = item.dataset.id === defaultId;
+    item.querySelector<HTMLElement>('.default-badge')!.hidden = !active;
+    const button = item.querySelector<HTMLButtonElement>('.set-default')!;
+    button.textContent = active ? '取消默认' : '设为默认文档';
+    button.title = active ? '取消默认，保留本书已有的关联' : '未关联且无法识别书名时，开启小说模式直接使用这份档案';
+  }
+
   function card(book: Book) {
     const item = template('bookCard');
     item.dataset.id = book.id;
@@ -76,6 +89,23 @@ export function setupArchive(syncSettings: () => Promise<void>) {
     const manage = header.querySelector<HTMLButtonElement>('.manage')!;
     const remove = header.querySelector<HTMLButtonElement>('.delete')!;
     const message = item.querySelector<HTMLElement>('.book-status')!;
+    const setDefault = header.querySelector<HTMLButtonElement>('.set-default')!;
+    renderDefault(item);
+    setDefault.onclick = async () => {
+      setDefault.disabled = true;
+      const id = defaultId === book.id ? null : book.id;
+      const result = await rpc({ action: 'defaultBook', id, previous: defaultId });
+      setDefault.disabled = false;
+      if (result.defaultId !== id) {
+        message.classList.remove('saved');
+        message.textContent = result.error ?? '保存失败，请重新选择';
+      } else {
+        message.textContent = '';
+        defaultId = id;
+        shelf.querySelectorAll<HTMLElement>('.book').forEach(renderDefault);
+      }
+      await refresh();
+    };
     plot.attach(item, book);
     header.querySelector('.book-title')!.textContent = book.name;
     header.querySelector('.book-meta')!.textContent =
@@ -254,7 +284,7 @@ export function setupArchive(syncSettings: () => Promise<void>) {
           updateAdvice();
         };
         listen.onclick = () => void preview.play(listen, sound.value, status);
-        const controls = [rename, remove, add, search, ...list.querySelectorAll<HTMLButtonElement>('.edit')];
+        const controls = [rename, setDefault, remove, add, search, ...list.querySelectorAll<HTMLButtonElement>('.edit')];
         for (const control of controls) control.disabled = true;
         if (role) trigger.closest('.role-row')!.append(form);
         else list.before(form);
@@ -330,6 +360,6 @@ export function setupArchive(syncSettings: () => Promise<void>) {
     if (!shelf.hidden) void refresh();
   };
   browser.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.novelShelf) void refresh();
+    if (area === 'local' && (changes.novelShelf || changes.novelDefaultBook)) void refresh();
   });
 }

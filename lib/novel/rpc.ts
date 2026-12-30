@@ -6,7 +6,8 @@ import type { PlotFact } from './plot.ts';
 
 export type Request =
   | { action: 'identify'; directory?: string; title?: string }
-  | { action: 'bind'; keys: string[]; previous?: string; target: string; create?: Book; enabled: boolean }
+  | { action: 'bind'; keys: string[]; previous?: string; target: string; create?: Book; enabled: boolean; expectedDefault?: string | null }
+  | { action: 'defaultBook'; id: string | null; previous: string | null }
   | { action: 'save'; account: Account; clear: boolean }
   | { action: 'lookup'; keys: string[]; list?: boolean }
   | { action: 'book'; op: 'create' | 'update' | 'delete'; book: Book; base?: Book }
@@ -20,6 +21,8 @@ export interface Response {
   keys?: string[];
   book?: Book;
   list?: Book[];
+  choices?: Pick<Book, 'id' | 'name'>[];
+  defaultId?: string | null;
   labels?: Label[];
   facts?: Fact[];
   plot?: PlotFact[];

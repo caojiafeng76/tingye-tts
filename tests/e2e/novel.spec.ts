@@ -220,6 +220,73 @@ test('无书号按域名和书名换档，暂停、重启、回看、关闭和�
   expect((await later.control('.cast strong', 'read'))?.text).toBe('夜航');
 });
 
+test('默认文档跨重启保留，无书名直接用，换书独立记忆，换站同名先确认', async ({ extension }) => {
+  extension.server.hold = true;
+  const title = '特种兵在都市';
+  const open = async (path: string, name: string, otherSite = false) => {
+    const reader = await extension.reader(path, otherSite ? 'localhost' : '127.0.0.1');
+    await reader.page.evaluate(name => { document.title = name + ' 第128章'; }, name);
+    await reader.send({ type: 'activate', mode: 'page' });
+    await expect.poll(async () => (await reader.control('.novel', 'read'))?.disabled).toBe(false);
+    return reader;
+  };
+  const active = (reader: Awaited<ReturnType<typeof open>>, name: string) =>
+    expect.poll(async () => (await reader.control('.changeArchive span', 'read'))?.text).toBe(name);
+  const first = await open('/book/1/1', title);
+  await first.control('.novel');
+  await active(first, title);
+  const settings = await extension.options();
+  await settings.locator('#listBooks').click();
+  const card = settings.locator('.book').filter({ hasText: title });
+  const id = await card.locator('.set-default').evaluate(el => el.closest('article')!.dataset.id!);
+  await card.getByRole('button', { name: '设为默认文档' }).click();
+  await expect(card.locator('.default-badge')).toBeVisible();
+  await extension.restart();
+
+  const unknown = await open('/article', '');
+  await unknown.control('.novel');
+  await active(unknown, title);
+  await unknown.control('.changeArchive');
+  await expect.poll(async () => (await unknown.control('.cast .apply', 'read'))?.text).toBe('本页使用此档案');
+  await unknown.control('.cast .cancel');
+
+  const other = await open('/book/2/1', '三体');
+  await other.control('.novel');
+  await expect.poll(async () => (await other.control('.cast select', 'read'))?.value).toBe('');
+  expect((await other.control('.cast input', 'read'))?.value).toBe('三体');
+  await other.control('.cast .apply');
+  await active(other, '三体');
+  await active(await open('/book/2/2', '三体'), '三体');
+  await active(await open('/book/2/1', '三体'), '三体');
+
+  const same = await open('/book/3/1', title, true);
+  await same.control('.novel');
+  await expect.poll(async () => (await same.control('.cast select', 'read'))?.value).toBe(id);
+  await same.control('.cast', 'escape');
+  const retry = await open('/book/3/2', title, true);
+  expect((await retry.control('.novel', 'read'))?.text).toBe('小说模式');
+  await retry.control('.novel');
+  await expect.poll(async () => (await retry.control('.cast select', 'read'))?.value).toBe(id);
+  await retry.control('.cast .apply');
+  await active(retry, title);
+  await active(await open('/book/3/3', title, true), title);
+
+  const after = await extension.options();
+  await after.locator('#listBooks').click();
+  await expect(after.locator('.book')).toHaveCount(2);
+  const original = after.locator('.book').filter({ hasText: title });
+  await expect(original.locator('.default-badge')).toBeVisible();
+  const second = after.locator('.book').filter({ hasText: '三体' });
+  await second.locator('.set-default').click();
+  await expect(second.locator('.default-badge')).toBeVisible();
+  await expect(original.locator('.default-badge')).toBeHidden();
+  await second.getByRole('button', { name: '取消默认' }).click();
+  await expect(after.locator('.default-badge:visible')).toHaveCount(0);
+  const fallback = await open('/book/unknown', '');
+  await fallback.control('.novel');
+  await expect.poll(async () => (await fallback.control('.cast select', 'read'))?.visible).toBe(true);
+});
+
 test('分析异常不阻断播放，窄屏深色面板可关闭', async ({ extension }) => {
   const { server } = extension;
   await configure(await extension.options());

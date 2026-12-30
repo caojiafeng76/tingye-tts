@@ -6,6 +6,7 @@ import { applyEdit, type ArchiveEdit } from './edits.ts';
 import { bindingFor, type Binding } from './identity.ts';
 
 const shelf = 'novelShelf';
+const defaultKey = 'novelDefaultBook';
 const selected = 'novelProvider';
 const keyOf = (provider: Provider) => 'novelKey_' + provider;
 export async function account(provider?: Provider): Promise<Account> {
@@ -30,13 +31,19 @@ export async function saveAccount(a: Account, clear = false) {
 }
 
 let pending = Promise.resolve();
-export async function books(): Promise<Book[]> {
+export async function bookList() {
   await pending;
   return readShelf();
 }
-async function readShelf(): Promise<Book[]> {
-  const entry = (await browser.storage.local.get(shelf))[shelf];
-  return entry ? (await unseal<Book[]>(shelf, entry as Awaited<ReturnType<typeof seal>>)).map(upgradeBook) : [];
+export async function books() {
+  return (await bookList()).list;
+}
+async function readShelf() {
+  const data = await browser.storage.local.get([shelf, defaultKey]);
+  type Entry = Awaited<ReturnType<typeof seal>>;
+  const list = data[shelf] ? (await unseal<Book[]>(shelf, data[shelf] as Entry)).map(upgradeBook) : [];
+  const id = data[defaultKey] ? await unseal<string>(defaultKey, data[defaultKey] as Entry) : null;
+  return { list, defaultId: list.some((book) => book.id === id) ? id : null };
 }
 
 // 播放器只提交相对于上次成功快照的变化。人物和关系共享编号，作为整体检查；
@@ -75,18 +82,37 @@ function applyChanges(base: Book, local: Book, latest: Book): Book {
 }
 
 /** 读、修改、加密写回都在同一队列内，避免设置页和播放进度互相覆盖。 */
-function writeShelf<T>(change: (list: Book[]) => T) {
-  const write = pending.then(async () => {
-    const list = await readShelf();
-    const result = change(list);
-    await browser.storage.local.set({ [shelf]: await seal(shelf, list) });
-    return result;
-  });
+function queueWrite<T>(task: () => Promise<T>) {
+  const write = pending.then(task);
   pending = write.then(
     () => {},
     () => {},
   );
   return write;
+}
+
+/** 默认选择独立于档案版本，切换默认文档不会中断正在播放的书。 */
+export function setDefaultBook(id: string | null, previous: string | null) {
+  return queueWrite(async () => {
+    const { list, defaultId } = await readShelf();
+    if (previous !== defaultId) throw Error('默认文档已变化，请重新选择');
+    if (id !== null && !list.some((book) => book.id === id)) throw Error('档案已删除，请重新选择');
+    await browser.storage.local.set({ [defaultKey]: id === null ? null : await seal(defaultKey, id) });
+    return id;
+  });
+}
+
+function writeShelf<T>(change: (list: Book[], defaultId: string | null) => T) {
+  return queueWrite(async () => {
+    const { list, defaultId } = await readShelf();
+    const result = change(list, defaultId);
+    const removed = defaultId && !list.some((book) => book.id === defaultId);
+    await browser.storage.local.set({
+      [shelf]: await seal(shelf, list),
+      ...(removed ? { [defaultKey]: null } : {}),
+    });
+    return result;
+  });
 }
 
 interface Match {
@@ -166,9 +192,12 @@ export async function lookupBook(keys: string[], migrate = false) {
 }
 
 /** 用书架最新数据一次性转移当前书的关联，不复制或覆盖角色、纠正和剧情。 */
-export function bindBook(keys: string[], previous: string | undefined, target: string, enabled: boolean, create?: Book) {
-  return writeShelf((list) => {
-    const { book: old, binding } = matchBook(list, keys);
+export function bindBook(keys: string[], previous: string | undefined, target: string, enabled: boolean,
+  create?: Book, expectedDefault?: string | null) {
+  return writeShelf((list, defaultId) => {
+    const { book: old, binding, conflict } = matchBook(list, keys);
+    if (expectedDefault !== undefined && (expectedDefault !== defaultId || conflict))
+      throw Error('默认文档或书籍信息已变化，请重新选择');
     if (old?.id !== previous || !keys.length) throw Error('本书存档已变化，请重新打开朗读');
     let book = list.find((b) => b.id === target);
     if (create) {

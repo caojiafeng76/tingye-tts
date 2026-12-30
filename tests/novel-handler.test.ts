@@ -20,7 +20,7 @@ vi.mock('wxt/browser', () => ({
     permissions: { contains, remove: vi.fn().mockResolvedValue(true) },
     storage: {
       local: {
-        get: async (k: string) => ({ [k]: data.get(k) }),
+        get: async (k: string | string[]) => Object.fromEntries([k].flat().map(key => [key, data.get(key)])),
         set: async (obj: Record<string, unknown>) => Object.entries(obj).forEach(([k, v]) => data.set(k, v)),
         remove: async (k: string) => data.delete(k),
       },
@@ -79,6 +79,60 @@ const editBook = (id: string, edit: ArchiveEdit) =>
 
 const identify = (path: string, title?: string, host = 'read.test') =>
   novelRequest({ action: 'identify', title }, { url: 'https://' + host + path });
+
+const options = { url: '/options.html#books' };
+const chooseDefault = (id: string | null, previous: string | null = null) =>
+  novelRequest({ action: 'defaultBook', id, previous }, options);
+const shelf = () => novelRequest({ action: 'lookup', list: true, keys: [] }, options);
+
+it('默认文档按编号加密保存，改名不丢，切换、取消和删除不影响其他书的开关', async () => {
+  const a = await updateBook(newBook('特种兵在都市', [], XIAOHE_V2), 'create');
+  const keys = (await identify('/book/2/1', '三体')).keys!;
+  const b = newBook('三体', [], XIAOHE_V2);
+  await bindBook(keys, undefined, b.id, false, b);
+  expect((await shelf()).defaultId).toBeNull();
+  const denied = await novelRequest({ action: 'defaultBook', id: a.id, previous: null }, { url: 'https://read.test' });
+  expect(denied.error).toBeTruthy();
+  expect(await chooseDefault(a.id)).toEqual({ defaultId: a.id });
+  const lookup = { action: 'lookup' as const, list: true, keys: [] };
+  const tab = { incognito: false } as Browser.tabs.Tab;
+  expect(await novelRequest(lookup, { tab })).toEqual({
+    choices: [{ id: a.id, name: a.name }, { id: b.id, name: b.name }], defaultId: a.id,
+  });
+  expect(await novelRequest(lookup, { tab: { ...tab, incognito: true } })).toEqual({});
+  await editBook(a.id, { type: 'rename', before: a.name, name: '新名字' });
+  expect((await shelf()).defaultId).toBe(a.id);
+  expect(JSON.stringify([...data])).not.toContain(a.id);
+  expect((await identify('/book/2/2', '三体')).book).toMatchObject({ id: b.id, enabled: false });
+  expect((await chooseDefault(b.id, a.id)).defaultId).toBe(b.id);
+  expect((await chooseDefault(null, b.id)).defaultId).toBeNull();
+  await chooseDefault(a.id);
+  await updateBook(a, 'delete');
+  expect((await shelf()).defaultId).toBeNull();
+  expect(data.get('novelDefaultBook')).toBeNull();
+  expect((await chooseDefault(a.id)).error).toMatch(/已删除/);
+  expect((await identify('/book/2/3')).book).toMatchObject({ id: b.id, enabled: false });
+});
+
+it('并发设置只接受首个选择，自动关联前再次检查默认设置和书号冲突', async () => {
+  const a = newBook('特种兵在都市', [], XIAOHE_V2);
+  await bindBook((await identify('/book/1/1', a.name)).keys!, undefined, a.id, true, a);
+  const b = await updateBook(newBook('三体', [], XIAOHE_V2), 'create');
+  const [accepted, stale] = await Promise.all([chooseDefault(a.id), chooseDefault(b.id)]);
+  expect(accepted.defaultId).toBe(a.id);
+  expect(stale.error).toMatch(/已变化/);
+  const conflict = await identify('/book/2/1', a.name);
+  expect(conflict.conflict).toBe(true);
+  await expect(bindBook(conflict.keys!, undefined, a.id, true, undefined, a.id)).rejects.toThrow('已变化');
+  const page = (await identify('/unknown')).keys!;
+  await chooseDefault(b.id, a.id);
+  await expect(bindBook(page, undefined, a.id, true, undefined, a.id)).rejects.toThrow('已变化');
+  expect((await identify('/unknown')).book).toBeUndefined();
+  await bindBook(page, undefined, b.id, true, undefined, b.id);
+  await bindBook(page, b.id, a.id, true);
+  expect((await identify('/unknown')).book?.id).toBe(a.id);
+  expect((await shelf()).defaultId).toBe(b.id);
+});
 
 it('同域名按网页书名认书，改档名不会改变归属，换档不覆盖纠正且旧章不回跳', async () => {
   const first = await identify('/a', '夜航');

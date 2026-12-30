@@ -15,6 +15,7 @@ export const novelCss = `
 .bar [hidden]{display:none!important}
 .novel,.changeArchive,.manage,.novelSettings,.cast button{width:auto;padding:0 9px;white-space:nowrap}
 .changeArchive{color:var(--accent);background:var(--hover)}
+.changeArchive span{max-width:min(10em,24vw);overflow:hidden;text-overflow:ellipsis;color:var(--fg);margin-right:6px}
 .cast .apply:disabled{opacity:.55;cursor:default}
 .novel,.cast button{background:var(--hover)}
 .manage,.novelSettings,.cast mark{color:var(--accent)}
@@ -56,6 +57,7 @@ export class NovelControls {
   private run = '';
   private toggle = document.createElement('button');
   private change = document.createElement('button');
+  private archiveName = document.createElement('span');
   private title?: string;
   private conflict = false;
   private choosing = false;
@@ -78,14 +80,14 @@ export class NovelControls {
       toggle.disabled = true;
       try {
         if (this.book) await this.switch(!this.book.enabled);
-        else if (this.keys.length === 1 || this.conflict) await this.choose();
+        else if (this.keys.length) await this.choose();
         else await this.create(this.title || document.title || '当前小说');
       } finally {
         toggle.disabled = false;
       }
     };
     change.className = 'changeArchive';
-    change.textContent = '改变存档';
+    change.append(this.archiveName, '改变存档');
     change.onclick = () => this.choosing ? this.close() : void this.choose();
     manage.className = 'manage';
     manage.textContent = '角色管理';
@@ -122,6 +124,7 @@ export class NovelControls {
     this.voice.hidden = active;
     this.manage.hidden = !active;
     this.change.hidden = !active || !this.keys.length;
+    this.archiveName.textContent = this.book?.name ?? '';
     this.change.title = '当前存档：' + (this.book?.name ?? '');
     this.manage.textContent = this.book?.roles.some((r) => r.suggestion) ? '角色管理 · 换声建议' : '角色管理';
     this.toggle.textContent = active ? '关闭小说' : '小说模式';
@@ -208,16 +211,15 @@ export class NovelControls {
     this.render();
     return true;
   }
-  private async create(name: string) {
+  private async create(name: string, automatic = false) {
     const book = newBook(name.trim().slice(0, 80) || '临时朗读', this.keys, this.voice.value);
-    await this.switch(true, book, true);
+    await this.switch(true, book.id, { create: book, expectedDefault: automatic ? null : undefined });
   }
-  private async switch(enable: boolean, book = this.book!, create = false) {
+  private async switch(enable: boolean, target = this.book!.id, options: { create?: Book; expectedDefault?: string | null } = {}) {
     const revision = this.revision;
     if (this.keys.length) {
       const res = await rpc({
-        action: 'bind', keys: this.keys, previous: this.book?.id, target: book.id,
-        enabled: enable, create: create ? book : undefined,
+        action: 'bind', keys: this.keys, previous: this.book?.id, target, enabled: enable, ...options,
       });
       if (revision !== this.revision) return;
       if (!res.book) {
@@ -227,7 +229,7 @@ export class NovelControls {
         return;
       }
       this.book = res.book;
-    } else this.book = { ...book, enabled: enable };
+    } else this.book = { ...(options.create ?? this.book!), enabled: enable };
     if (!this.toggle.isConnected) return;
     this.revision++;
     this.run = '';
@@ -252,11 +254,18 @@ export class NovelControls {
   private async choose() {
     const revision = this.revision;
     this.change.disabled = true;
-    const { list, error } = await rpc({ action: 'lookup', keys: [], list: true });
+    const { choices: list, defaultId, error } = await rpc({ action: 'lookup', keys: [], list: true });
     if (revision !== this.revision || !this.toggle.isConnected) return;
     this.change.disabled = false;
     if (!list) return this.warn(error ?? '读取存档失败');
     const current = this.book;
+    const preferred = list.find((b) => b.id === defaultId);
+    // 已有关联和手动换档始终优先。新站同名仅预选，确认前不写入关联。
+    if (!current && !this.conflict) {
+      if (preferred && !this.title) return this.switch(true, preferred.id, { expectedDefault: preferred.id });
+      if (!preferred && this.keys.length > 1) return this.create(this.title || document.title || '当前小说', true);
+    }
+    const suggested = !current && !this.conflict && preferred && this.title === preferred.name ? preferred : undefined;
     this.show(
       '<strong></strong><small></small><select aria-label="选择存档"></select><input maxlength="80" placeholder="存档名称" aria-label="新存档名称"><button class="apply"></button><button class="cancel">取消</button>', true,
     );
@@ -265,18 +274,23 @@ export class NovelControls {
       input = box.querySelector('input')!;
     const apply = box.querySelector<HTMLButtonElement>('.apply')!;
     box.querySelector('strong')!.textContent = current ? '改变存档' : '选择小说存档';
-    box.querySelector('small')!.textContent = this.keys.length === 1 ? '未识别到书名或编号，只关联当前页。'
-      : this.conflict && !current ? '书籍信息有冲突，请确认本书的默认存档。' : '更改后，重听旧章和收听新章都会使用所选存档。';
-    apply.textContent = current ? '设为默认存档' : '开启小说模式';
+    const pageOnly = this.keys.length === 1;
+    box.querySelector('small')!.textContent = pageOnly ? '未识别到书名或编号，只关联当前页。'
+      : this.conflict && !current ? '书籍信息有冲突，请选择本书的档案。'
+      : suggested ? '书名与默认文档相同，请确认是否沿用。确认后会记住这本书。'
+      : !current && this.title ? '请为《' + this.title + '》选择或新建档案，默认文档保持不变。'
+      : '更改后，重听旧章和收听新章都会使用所选存档。';
+    apply.textContent = current ? (pageOnly ? '本页使用此档案' : '本书使用此档案') : '开启小说模式';
     box.querySelector<HTMLButtonElement>('.cancel')!.onclick = () => this.close();
     const counts = new Map<string, number>();
     for (const b of list) counts.set(b.name, (counts.get(b.name) ?? 0) + 1);
     for (const b of list) {
       const suffix = counts.get(b.name)! > 1 ? ' · ' + b.id.slice(-6) : '';
-      select.add(new Option(b.name + suffix + (b.id === current?.id ? '（当前）' : ''), b.id));
+      const tag = (b.id === current?.id ? '（当前）' : '') + (b.id === defaultId ? '（默认文档）' : '');
+      select.add(new Option(b.name + suffix + tag, b.id));
     }
     select.add(new Option('＋ 新建存档', ''));
-    select.value = current?.id ?? '';
+    select.value = current?.id ?? suggested?.id ?? '';
     input.value = (this.title || document.title).slice(0, 80) || '当前小说';
     const syncSelection = () => {
       input.hidden = !!select.value;
@@ -289,9 +303,8 @@ export class NovelControls {
       if (revision !== this.revision) return;
       box.inert = true;
       this.toggle.disabled = this.change.disabled = this.manage.disabled = true;
-      const book = list.find((b) => b.id === select.value);
       try {
-        if (book) await this.switch(true, book);
+        if (select.value) await this.switch(true, select.value);
         else await this.create(input.value);
       } finally {
         if (this.panel.contains(apply)) {
